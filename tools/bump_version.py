@@ -20,26 +20,7 @@ CACHE_META = ('<meta http-equiv="Cache-Control" content="no-cache, no-store, mus
               '<meta http-equiv="Expires" content="0">\n')
 
 def updater_js(version_url):
-    return f'''<script>
-/* auto-update: reload once when a newer version is published (Kakao in-app browser cache) */
-(function(){{
-  var m=document.querySelector('meta[name="app-version"]');if(!m||!window.fetch)return;
-  var CUR=m.getAttribute('content'),KEY='yjhm-autoupdate',busy=false;
-  function check(){{
-    if(busy)return;busy=true;
-    fetch('{version_url}?t='+Date.now(),{{cache:'no-store'}}).then(function(r){{return r.ok?r.json():null}}).then(function(j){{
-      busy=false;if(!j||!j.v)return;var nv=String(j.v);
-      if(nv===CUR){{try{{sessionStorage.removeItem(KEY)}}catch(e){{}}return}}
-      var mark=CUR+'>'+nv;try{{if(sessionStorage.getItem(KEY)===mark)return;sessionStorage.setItem(KEY,mark)}}catch(e){{}}
-      var u=new URL(location.href);u.searchParams.set('v',nv);location.replace(u.toString());
-    }}).catch(function(){{busy=false}});
-  }}
-  check();
-  document.addEventListener('visibilitychange',function(){{if(document.visibilityState==='visible')check()}});
-  window.addEventListener('pageshow',function(e){{if(e.persisted)check()}});
-}})();
-</script>
-'''
+    return '<script>\n/* auto-update: reload once when a newer version is published (Kakao in-app browser cache). Keeps the visible URL clean. */\n(function(){\n  var m=document.querySelector(\'meta[name="app-version"]\');if(!m||!window.fetch)return;\n  var CUR=m.getAttribute(\'content\'),KEY=\'yjhm-autoupdate\',busy=false;\n  function clean(){ // strip any ?v= from the address bar, keep other params and the hash\n    try{var u=new URL(location.href);if(u.searchParams.has(\'v\')){u.searchParams.delete(\'v\');var q=u.searchParams.toString();history.replaceState(history.state,\'\',u.pathname+(q?\'?\'+q:\'\')+u.hash)}}catch(e){}\n  }\n  function getMark(){try{return sessionStorage.getItem(KEY)}catch(e){return null}}\n  function setMark(v){try{if(v===null)sessionStorage.removeItem(KEY);else sessionStorage.setItem(KEY,v)}catch(e){}}\n  clean();\n  function docVersion(html){var x=/<meta name="app-version" content="([^"]*)">/.exec(html);return x?x[1]:null}\n  function fallback(nv){ // cache-busting query; stripped again on the next load by clean()\n    var page=location.pathname;\n    fetch(page+\'?v=\'+encodeURIComponent(nv),{cache:\'reload\'}).catch(function(){}).then(function(){\n      var u=new URL(location.href);u.searchParams.set(\'v\',nv);location.replace(u.toString());\n    });\n  }\n  function check(){\n    if(busy)return;busy=true;\n    fetch(\'' + version_url + '?t=\'+Date.now(),{cache:\'no-store\'}).then(function(r){return r.ok?r.json():null}).then(function(j){\n      if(!j||!j.v){busy=false;return}\n      var nv=String(j.v);\n      if(nv===CUR){busy=false;setMark(null);return}\n      var mark=CUR+\'>\'+nv,tried=getMark();\n      if(tried===mark+\'!\'){busy=false;return}        // already tried reload + fallback: never loop\n      if(tried===mark){setMark(mark+\'!\');fallback(nv);return}  // plain reload did not get the new page\n      setMark(mark);\n      // refresh this page in the HTTP cache without changing the URL, then reload\n      var page=location.pathname;\n      fetch(page+(page.indexOf(\'?\')<0?\'?\':\'&\')+\'_t=\'+Date.now(),{cache:\'reload\'}).catch(function(){}).then(function(){location.reload()});\n    }).catch(function(){busy=false});\n  }\n  check();\n  document.addEventListener(\'visibilitychange\',function(){if(document.visibilityState===\'visible\')check()});\n  window.addEventListener(\'pageshow\',function(e){if(e.persisted){clean();check()}});\n})();\n</script>\n'
 
 ASSET_RE = re.compile(r'''((?:src|data-src|data-preview)=["']|url\(["']?)((?:\.\./)?(?:img|orig|fonts)/[^"')?\s]+)(\?[^"')\s]*)?''')
 

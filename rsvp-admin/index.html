@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="ko"><head>
-<meta name="app-version" content="20261216182936">
+<meta name="app-version" content="20261216184448">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
@@ -93,22 +93,41 @@ function render(j){
 load();
 })();
 </script><script>
-/* auto-update: reload once when a newer version is published (Kakao in-app browser cache) */
+/* auto-update: reload once when a newer version is published (Kakao in-app browser cache). Keeps the visible URL clean. */
 (function(){
   var m=document.querySelector('meta[name="app-version"]');if(!m||!window.fetch)return;
   var CUR=m.getAttribute('content'),KEY='yjhm-autoupdate',busy=false;
+  function clean(){ // strip any ?v= from the address bar, keep other params and the hash
+    try{var u=new URL(location.href);if(u.searchParams.has('v')){u.searchParams.delete('v');var q=u.searchParams.toString();history.replaceState(history.state,'',u.pathname+(q?'?'+q:'')+u.hash)}}catch(e){}
+  }
+  function getMark(){try{return sessionStorage.getItem(KEY)}catch(e){return null}}
+  function setMark(v){try{if(v===null)sessionStorage.removeItem(KEY);else sessionStorage.setItem(KEY,v)}catch(e){}}
+  clean();
+  function docVersion(html){var x=/<meta name="app-version" content="([^"]*)">/.exec(html);return x?x[1]:null}
+  function fallback(nv){ // cache-busting query; stripped again on the next load by clean()
+    var page=location.pathname;
+    fetch(page+'?v='+encodeURIComponent(nv),{cache:'reload'}).catch(function(){}).then(function(){
+      var u=new URL(location.href);u.searchParams.set('v',nv);location.replace(u.toString());
+    });
+  }
   function check(){
     if(busy)return;busy=true;
     fetch('../version.json?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.json():null}).then(function(j){
-      busy=false;if(!j||!j.v)return;var nv=String(j.v);
-      if(nv===CUR){try{sessionStorage.removeItem(KEY)}catch(e){}return}
-      var mark=CUR+'>'+nv;try{if(sessionStorage.getItem(KEY)===mark)return;sessionStorage.setItem(KEY,mark)}catch(e){}
-      var u=new URL(location.href);u.searchParams.set('v',nv);location.replace(u.toString());
+      if(!j||!j.v){busy=false;return}
+      var nv=String(j.v);
+      if(nv===CUR){busy=false;setMark(null);return}
+      var mark=CUR+'>'+nv,tried=getMark();
+      if(tried===mark+'!'){busy=false;return}        // already tried reload + fallback: never loop
+      if(tried===mark){setMark(mark+'!');fallback(nv);return}  // plain reload did not get the new page
+      setMark(mark);
+      // refresh this page in the HTTP cache without changing the URL, then reload
+      var page=location.pathname;
+      fetch(page+(page.indexOf('?')<0?'?':'&')+'_t='+Date.now(),{cache:'reload'}).catch(function(){}).then(function(){location.reload()});
     }).catch(function(){busy=false});
   }
   check();
   document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible')check()});
-  window.addEventListener('pageshow',function(e){if(e.persisted)check()});
+  window.addEventListener('pageshow',function(e){if(e.persisted){clean();check()}});
 })();
 </script>
 </body></html>
