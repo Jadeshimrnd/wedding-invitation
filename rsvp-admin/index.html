@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="ko"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow,noarchive"><meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="only light">
+<title>참석 의사 관리</title>
+<style>
+:root{color-scheme:only light}
+body{margin:0;background:#fffcf8;color:#4a3d41;font-family:Pretendard,-apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;font-size:14px}
+main{max-width:900px;margin:0 auto;padding:24px 16px 60px}
+h1{font-size:20px;margin:0 0 4px;text-align:center}p.sub{color:#9a8a8e;margin:0 0 18px;font-size:13px;text-align:center}
+.en{font-family:Georgia,'Times New Roman',serif;font-style:italic;color:#e08a9c;font-size:30px;text-align:center;margin:18px 0 0}
+#login{max-width:340px;margin:26px auto 0;background:#fff;border-radius:20px;padding:26px 22px;box-shadow:0 8px 30px -18px rgba(170,70,95,.45);text-align:center}
+#login label{display:block;font-size:13px;color:#7a6a6e;margin-bottom:8px;text-align:left}
+.inp{width:100%;box-sizing:border-box;border:1px solid #f1dfe3;background:#fff;border-radius:12px;padding:12px 14px;font:inherit;font-size:15px;outline:none}
+.inp:focus{border-color:#f1c9d2}
+.btn{display:block;width:100%;margin-top:12px;border:0;border-radius:25px;height:48px;background:#d9667f;color:#fff;font:inherit;font-size:15px;cursor:pointer}
+.btn[disabled]{opacity:.6}
+.lerr{font-size:13px;color:#c2455f;margin:10px 0 0;min-height:18px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:16px}
+.card{background:#fff;border-radius:14px;padding:14px 16px;box-shadow:0 4px 16px -12px rgba(170,70,95,.4)}
+.card b{display:block;font-size:22px;color:#d9667f;margin-top:4px}.card span{font-size:12px;color:#9a8a8e}
+.bar{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 14px}
+button{font:inherit;border:0;border-radius:20px;padding:9px 16px;background:#d9667f;color:#fff;cursor:pointer}
+button.ghost{background:#fff;color:#d9667f;border:1px solid #f1c9d2}
+table{width:100%;border-collapse:collapse;background:#fff;border-radius:12px;overflow:hidden}
+th,td{padding:10px 8px;border-bottom:1px solid #f4e6e9;text-align:left;font-size:13px}
+th{background:#fdf1f3;font-weight:600}td.del button{background:none;color:#9a8a8e;padding:2px 6px;text-decoration:underline}
+.msg{padding:30px;text-align:center;color:#9a8a8e}
+.wrap{overflow-x:auto}
+[hidden]{display:none!important}
+</style></head><body><main>
+<p class="en">Join us</p>
+<h1>참석 의사 관리</h1><p class="sub">신랑·신부 전용 페이지 · 검색엔진에 노출되지 않아요</p>
+<form id="login" autocomplete="on">
+  <label for="pw">비밀번호</label>
+  <input class="inp" id="pw" name="password" type="password" placeholder="비밀번호" autocomplete="current-password" required>
+  <button class="btn" id="lbtn" type="submit">확인</button>
+  <p class="lerr" id="lerr" role="alert"></p>
+</form>
+<div id="app" hidden></div>
+</main>
+<script>
+(function(){
+var API='https://yjhm.netlify.app/api/rsvp';
+var TK='rsvpAdminToken';
+var app=document.getElementById('app'),login=document.getElementById('login'),pw=document.getElementById('pw'),lerr=document.getElementById('lerr'),lbtn=document.getElementById('lbtn');
+function token(){try{return sessionStorage.getItem(TK)||''}catch(e){return ''}}
+function setToken(t){try{if(t)sessionStorage.setItem(TK,t);else sessionStorage.removeItem(TK)}catch(e){}}
+try{sessionStorage.removeItem('rsvpAdminKey')}catch(e){}
+if(location.search)history.replaceState(null,'',location.pathname); // drop any old ?k= link
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+function kst(t){var d=new Date(t+9*3600e3);function p(n){return (n<10?'0':'')+n}return d.getUTCFullYear()+'.'+p(d.getUTCMonth()+1)+'.'+p(d.getUTCDate())+' '+p(d.getUTCHours())+':'+p(d.getUTCMinutes())}
+function hdr(){return {'X-Admin-Token':token()}}
+function showLogin(m){app.hidden=true;login.hidden=false;lerr.textContent=m||'';setTimeout(function(){pw.focus()},50)}
+function load(){
+  if(!token()){showLogin('');return}
+  app.hidden=false;login.hidden=true;app.className='msg';app.textContent='불러오는 중…';
+  fetch(API,{headers:hdr(),cache:'no-store'}).then(function(r){if(r.status===401){setToken('');showLogin('로그인이 만료되었어요. 다시 입력해 주세요.');return null}if(!r.ok)throw {};return r.json()})
+  .then(function(j){if(j)render(j)}).catch(function(){app.className='msg';app.textContent='목록을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.'})}
+login.addEventListener('submit',function(e){e.preventDefault();lerr.textContent='';
+  if(!pw.value){lerr.textContent='비밀번호를 입력해 주세요.';return}
+  lbtn.disabled=true;lbtn.textContent='확인 중…';
+  fetch(API+'?login=1',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:pw.value})})
+  .then(function(r){return r.json().catch(function(){return {}}).then(function(j){return {ok:r.ok,j:j}})})
+  .then(function(x){if(!x.ok||!x.j.token){lerr.textContent=x.j.error||'로그인하지 못했어요. 잠시 후 다시 시도해 주세요.';pw.select();return}pw.value='';setToken(x.j.token);load()})
+  .catch(function(){lerr.textContent='연결이 원활하지 않아요. 잠시 후 다시 시도해 주세요.'})
+  .then(function(){lbtn.disabled=false;lbtn.textContent='확인'})});
+function card(l,v){return '<div class="card"><span>'+l+'</span><b>'+v+'</b></div>'}
+function render(j){
+  var t=j.totals,g=t.bySide['신랑측']||{},b=t.bySide['신부측']||{};
+  var h='<div class="cards">'+card('전체 응답',t.responses)+card('참석 응답',t.attendingResponses)+card('참석 인원 합계',t.attendingHeadcount+'명')+card('불참 응답',t.notAttendingResponses)
+   +card('신랑측 응답 / 참석 인원',(g.responses||0)+' / '+(g.attendingHeadcount||0)+'명')+card('신부측 응답 / 참석 인원',(b.responses||0)+' / '+(b.attendingHeadcount||0)+'명')+'</div>';
+  h+='<div class="bar"><button id="csv">CSV 다운로드</button><button class="ghost" id="rf">새로고침</button><button class="ghost" id="lo">로그아웃</button></div>';
+  if(!j.rsvps.length){h+='<div class="msg">아직 접수된 참석 의사가 없어요.</div>'}
+  else{h+='<div class="wrap"><table><thead><tr><th>접수 시각 (KST)</th><th>측</th><th>성함</th><th>참석 여부</th><th>인원</th><th></th></tr></thead><tbody>'
+   +j.rsvps.map(function(r){return '<tr><td>'+kst(r.t)+'</td><td>'+esc(r.side)+'</td><td>'+esc(r.name)+'</td><td>'+esc(r.attending)+'</td><td>'+esc(r.count)+'</td><td class="del"><button data-id="'+esc(r.id)+'">삭제</button></td></tr>'}).join('')+'</tbody></table></div>'}
+  app.className='';app.innerHTML=h;
+  document.getElementById('rf').onclick=load;
+  document.getElementById('lo').onclick=function(){setToken('');showLogin('')};
+  document.getElementById('csv').onclick=function(){
+    fetch(API+'?format=csv',{headers:hdr(),cache:'no-store'}).then(function(r){if(r.status===401){setToken('');showLogin('로그인이 만료되었어요. 다시 입력해 주세요.');throw {}}if(!r.ok)throw {};return r.blob()}).then(function(bl){
+      var a=document.createElement('a');a.href=URL.createObjectURL(bl);a.download='참석의사_'+new Date(Date.now()+9*3600e3).toISOString().slice(0,10)+'.csv';document.body.appendChild(a);a.click();a.remove()})
+    .catch(function(){})};
+  Array.prototype.forEach.call(app.querySelectorAll('[data-id]'),function(btn){btn.onclick=function(){
+    if(!confirm('이 응답을 삭제할까요?'))return;
+    fetch(API+'?id='+encodeURIComponent(btn.getAttribute('data-id')),{method:'DELETE',headers:hdr()}).then(function(r){if(!r.ok)throw {};load()}).catch(function(){alert('삭제하지 못했어요.')})}});
+}
+load();
+})();
+</script></body></html>
